@@ -1,0 +1,54 @@
+name: APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      V: 4.4.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Descargar Godot
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/$V-stable
+          curl -sSLfo g.zip $U/Godot_v$V-stable_linux.x86_64.zip
+          curl -sSLfo t.tpz $U/Godot_v$V-stable_export_templates.tpz
+          unzip -q g.zip
+          mv Godot_v$V-stable_linux.x86_64 godot
+          mkdir -p ~/.local/share/godot/export_templates/$V.stable
+          unzip -qj t.tpz -d ~/.local/share/godot/export_templates/$V.stable
+      - name: Preparar proyecto y Android
+        run: |
+          unzip -q FRS_carrera_v99.zip -d src
+          keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Debug"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.4.tres <<CFG
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          CFG
+          cat > src/frs_v43work/frs_v41/export_presets.cfg <<CFG
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          export_filter="all_resources"
+          [preset.0.options]
+          architectures/arm64-v8a=true
+          package/unique_name="com.frs.carrera"
+          package/name="FRS"
+          permissions/internet=true
+          CFG
+      - name: Compilar APK
+        run: |
+          cd src/frs_v43work/frs_v41
+          ../../../godot --headless --import || true
+          ../../../godot --headless --export-debug Android $GITHUB_WORKSPACE/FRS.apk
+          test -f $GITHUB_WORKSPACE/FRS.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: FRS-apk, path: FRS.apk }
